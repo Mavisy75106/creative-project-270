@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>Hyperbezier Studio</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0a0a1a;color:#e0e0f0;font-family:'Courier New',monospace}
+canvas{display:block;touch-action:none}
+#ui{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:10}
+#ui>*{pointer-events:auto}
+#panel{position:absolute;top:12px;left:12px;background:rgba(10,10,30,.92);border:1px solid #1a1a4a;border-radius:10px;padding:14px;width:260px;backdrop-filter:blur(8px);max-height:calc(100vh - 24px);overflow-y:auto;transition:transform .3s}
+#panel.collapsed{transform:translateX(-280px)}
+#panel h1{font-size:14px;color:#00e5ff;letter-spacing:2px;margin-bottom:8px;text-transform:uppercase}
+#panel h1 span{color:#ff4081}
+.mode-btns{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.mode-btns button{flex:1;min-width:70px;padding:5px 4px;font-size:10px;font-family:inherit;background:#0d0d2b;border:1px solid #2a2a5a;color:#8888cc;border-radius:5px;cursor:pointer;transition:all .2s}
+.mode-btns button.active{background:#1a1a4a;color:#00e5ff;border-color:#00e5ff;box-shadow:0 0 8px #00e5ff33}
+.ctrl{margin-bottom:10px}
+.ctrl label{display:block;font-size:10px;color:#6666aa;margin-bottom:3px;text-transform:uppercase;letter-spacing:1px}
+.ctrl input[type=range]{width:100%;accent-color:#00e5ff;height:4px;-webkit-appearance:none;background:#1a1a3a;border-radius:2px;outline:none}
+.ctrl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:#00e5ff;border-radius:50%;cursor:pointer}
+.ctrl .val{font-size:11px;color:#00e5ff;text-align:right;margin-top:2px}
+.color-scheme{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.color-scheme button{width:28px;height:28px;border-radius:6px;border:2px solid transparent;cursor:pointer;transition:all .2s}
+.color-scheme button.active{border-color:#fff;transform:scale(1.15)}
+#toggleBtn{position:absolute;top:12px;left:280px;font-size:12px;background:rgba(10,10,30,.92);border:1px solid #2a2a5a;color:#8888cc;padding:8px 10px;border-radius:6px;cursor:pointer;transition:all .3s}
+#toggleBtn.shifted{left:12px}
+#hud{position:absolute;top:12px;right:12px;background:rgba(10,10,30,.85);border:1px solid #1a1a4a;border-radius:8px;padding:10px 14px;font-size:10px;backdrop-filter:blur(8px);min-width:140px}
+#hud div{margin-bottom:4px;color:#8888cc}
+#hud span{color:#00e5ff}
+#actions{position:absolute;bottom:12px;right:12px;display:flex;gap:6px}
+#actions button{padding:8px 14px;font-size:11px;font-family:inherit;background:rgba(10,10,30,.92);border:1px solid #2a2a5a;color:#8888cc;border-radius:6px;cursor:pointer;transition:all .2s}
+#actions button:hover{border-color:#00e5ff;color:#00e5ff}
+#instructions{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:10px;color:#44447a;text-align:center;pointer-events:none}
+#instructions span{color:#00e5ff}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#2a2a5a;border-radius:2px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+<div id="panel">
+<h1>Hyper<span>bezier</span> Studio</h1>
+<div class="mode-btns">
+<button class="active" data-mode="curve">Curve</button>
+<button data-mode="points">Points</button>
+<button data-mode="surface">Surface</button>
+<button data-mode="morph">Morph</button>
+</div>
+<div class="ctrl">
+<label>Dimension</label>
+<input type="range" id="dimSlider" min="2" max="4" step="1" value="3">
+<div class="val" id="dimVal">3D Projection</div>
+</div>
+<div class="ctrl">
+<label>Projection</label>
+<select id="projSel" style="width:100%;padding:4px;background:#0d0d2b;border:1px solid #2a2a5a;color:#e0e0f0;border-radius:4px;font-family:inherit;font-size:11px">
+<option value="perspective">Perspective</option>
+<option value="orthogonal">Orthogonal</option>
+<option value="stereographic">Stereographic</option>
+</select>
+</div>
+<div class="ctrl">
+<label>Color Scheme</label>
+<div class="color-scheme">
+<button class="active" data-color="rainbow" style="background:linear-gradient(135deg,#00e5ff,#ff4081,#ffe066)"></button>
+<button data-color="thermal" style="background:linear-gradient(135deg,#0000ff,#00ffff,#00ff00,#ffff00,#ff0000)"></button>
+<button data-color="neon" style="background:linear-gradient(135deg,#39ff14,#ff073a,#8a2be2)"></button>
+<button data-color="deep" style="background:linear-gradient(135deg,#000428,#004e92,#00d4ff)"></button>
+</div>
+</div>
+<div class="ctrl">
+<label>Complexity</label>
+<input type="range" id="complexSlider" min="3" max="12" step="1" value="6">
+<div class="val" id="complexVal">6 control points</div>
+</div>
+<div class="ctrl">
+<label>Animation Speed</label>
+<input type="range" id="speedSlider" min="0" max="100" step="1" value="40">
+<div class="val" id="speedVal">40%</div>
+</div>
+</div>
+<button id="toggleBtn">☰</button>
+<div id="hud">
+<div>Modes: <span id="hudMode">CURVE</span></div>
+<div>Points: <span id="hudPoints">0</span></div>
+<div>FPS: <span id="hudFps">0</span></div>
+</div>
+<div id="actions">
+<button id="resetBtn">Reset</button>
+<button id="exportBtn">📷 Export</button>
+</div>
+<div id="instructions">Click to place points · Drag to rotate · Scroll to zoom · Swipe to change mode</div>
+</div>
+<script>
+!function(){
+'use strict';
+var C=document.getElementById('c'),X=C.getContext('2d'),W,H;
+var DPR=window.devicePixelRatio||1;
+function resize(){
+var u=document.getElementById('ui').getBoundingClientRect();
+var pw=document.getElementById('panel').offsetWidth+24;
+W=Math.max(400,window.innerWidth-pw);
+H=window.innerHeight;
+C.width=W*DPR;C.height=H*DPR;
+C.style.width=W+'px';C.style.height=H+'px';
+X.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize',resize);resize();
+var PI=Math.PI,TAU=PI*2,sin=Math.sin,cos=Math.cos,atan2=Math.atan2,sqrt=Math.sqrt,abs=Math.abs;
+function lerp(a,b,t){return a+(b-a)*t}
+function clamp(v,mn,mx){return Math.max(mn,Math.min(mx,v))}
+function randSeed(s){return function(){s=(s*16807+0)%2147483647;return(s-1)/2147483646}}
+var PRNG=randSeed(42);
+var mode='curve',colorScheme='rainbow',projMode='perspective',dimension=3,complexity=6;
+var animSpeed=0.4,angleX=0.3,angleY=0,zoom=1,autoRotate=true;
+var points=[],curvePts=[],surfacePts=[];
+var time=0,morphT=0,morphing=false;
+var origConfig=[],currConfig=[];
+var dragStart=null,lastTouch=null;
+var fpsFrames=0,fpsTime=0,currentFps=0;
+function initPoints(){
+points=[];
+var n=complexity;
+for(var i=0;i<n;i++){
+var angle=i/n*TAU;
+var r=0.6+PRNG()*0.3;
+var p={
+x:cos(angle)*r*(0.5+PRNG()*0.5),
+y:sin(angle)*r*(0.5+PRNG()*0.5),
+z:(PRNG()-0.5)*0.8,
+w:(PRNG()-0.5)*0.4
+};
+points.push(p);
+}
+origConfig=points.map(function(p){return{x:p.x,y:p.y,z:p.z,w:p.w}});
+currConfig=points.map(function(p){return{x:p.x,y:p.y,z:p.z,w:p.w}});
+updateCurve();
+}
+function updateCurve(){
+curvePts=[];
+if(points.length<2)return;
+var segs=200;
+for(var i=0;i<points.length-1;i++){
+var p0=points[Math.max(0,i-1)];
+var p1=points[i];
+var p2=points[i+1];
+var p3=points[Math.min(points.length-1,i+2)];
+for(var t=0;t<=1;t+=1/segs){
+var t2=t*t,t3=t2*t;
+var mt=1-t,mt2=mt*mt,mt3=mt2*mt;
+var x=0.5*((2*p1.x)+(-p0.x+p2.x)*t+(2*p0.x-5*p1.x+4*p2.x-p3.x)*t2+(-p0.x+3*p1.x-3*p2.x+p3.x)*t3);
+var y=0.5*((2*p1.y)+(-p0.y+p2.y)*t+(2*p0.y-5*p1.y+4*p2.y-p3.y)*t2+(-p0.y+3*p1.y-3*p2.y+p3.y)*t3);
+var z=0.5*((2*p1.z)+(-p0.z+p2.z)*t+(2*p0.z-5*p1.z+4*p2.z-p3.z)*t2+(-p0.z+3*p1.z-3*p2.z+p3.z)*t3);
+var w=0.5*((2*p1.w)+(-p0.w+p2.w)*t+(2*p0.w-5*p1.w+4*p2.w-p3.w)*t2+(-p0.w+3*p1.w-3*p2.w+p3.w)*t3);
+curvePts.push({x:x,y:y,z:z,w:w,t:t,i:i});
+}
+}
+}
+function project3D(x,y,z,w){
+var ca=cos(angleX),sa=sin(angleX),cb=cos(angleY),sb=sin(angleY);
+var rx=x*cb+z*sb,ry=y*my=rz=-x*sb+z*cb;
+var px=rx,py=ry,pz=rz;
+if(dimension>=4){
+var wa=cos(morphT*TAU*0.1),wb=sin(morphT*TAU*0.1);
+px=rx*wb-rw*wb;
+pz=rx*wa+rz*wb;
+}
+var scale=200*zoom;
+var d=3;
+if(projMode==='perspective'){
+d=d+rz;
+if(d<=0.1)d=0.1;
+scale=scale/d;
+}else if(projMode==='stereographic'){
+d=4+rz*rz;
+if(d<1)d=1;
+scale=scale*2/d;
+}
+return{x:W/2+px*scale,y:H/2-py*scale,z:rz};
+}
+function getColor(t,type){
+var r,g,b;
+if(colorScheme==='rainbow'){
+var h=(t*360+type*30)%360;
+hslToRgb(h/360,0.85,0.55);r=_rgb[0];g=_rgb[1];b=_rgb[2];
+}else if(colorScheme==='thermal'){
+var v=0;
+if(t<0.25)v=t/0.25;else if(t<0.5)v=(t-0.25)/0.25;else if(t<0.75)v=(t-0.5)/0.25;else v=(t-0.75)/0.25;
+if(v<0.33){r=v/0.33*255;g=0;b=255;}
+else if(v<0.66){r=255;g=(v-0.33)/0.33*255;b=0;}
+else{r=255*(1-(v-0.66)/0.33);g=255;b=0;}
+}else if(colorScheme==='neon'){
+var h=(t*360+120)%360;
+hslToRgb(h/360,1,0.6);r=_rgb[0];g=_rgb[1];b=_rgb[2];
+}else{
+var v=0;
+if(t<0.5)v=t/0.5;else v=(1-t)/0.5;
+r=0;g=v*212;b=255;
+}
+return'rgb('+Math.round(r)+','+Math.round(g)+','+Math.round(b)+')';
+}
+var _rgb=[0,0,0];
+function hslToRgb(h,s,l){
+var r,g,b;
+if(s===0){r=g=b=l;}else{
+function hue2rgb(p,q,t){if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<0.5)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;}
+var q=l<0.5?l*(1+s):l+s-l*s,p=2*l-q;
+r=hue2rgb(p,q,h+1/3);g=hue2rgb(p,q,h);b=hue2rgb(p,q,h-1/3);
+}
+_rgb=[r*255,g*255,b*255];
+}
+function drawBackground(){
+X.fillStyle='#0a0a1a';X.fillRect(0,0,W,H);
+var grd=X.createRadialGradient(W/2,H/2,0,W/2,H/2,W*0.7);
+grd.addColorStop(0,'rgba(15,15,40,0.3)');
+grd.addColorStop(1,'rgba(5,5,15,0)');
+X.fillStyle=grd;X.fillRect(0,0,W,H);
+}
+function drawGrid(){
+X.strokeStyle='rgba(30,30,80,0.4)';X.lineWidth=0.5;
+var step=40;
+for(var x=step;x<W;x+=step){
+X.beginPath();X.moveTo(x,0);X.lineTo(x,H);X.stroke();
+}
+for(var y=step;y<H;y+=step){
+X.beginPath();X.moveTo(0,y);X.lineTo(W,y);X.stroke();
+}
+}
+function drawCurve(){
+if(curvePts.length<2)return;
+var segments=Math.min(curvePts.length,5000);
+for(var i=0;i<segments-1;i++){
+var p0=curvePts[i],p1=curvePts[i+1];
+var t=i/segments;
+var pr0=project3D(p0.x,p0.y,p0.z,p0.w);
+var pr1=project3D(p1.x,p1.y,p1.z,p1.w);
+var col=getColor(t,i*0.001);
+X.strokeStyle=col;X.lineWidth=2.5;
+X.shadowColor=col;X.shadowBlur=8;
+X.beginPath();X.moveTo(pr0.x,pr0.y);X.lineTo(pr1.x,pr1.y);X.stroke();
+}
+X.shadowBlur=0;
+}
+function drawPoints(){
+for(var i=0;i<points.length;i++){
+var p=points[i];
+var pr=project3D(p.x,p.y,p.z,p.w);
+var col=getColor(i/points.length,1);
+X.fillStyle=col;X.shadowColor=col;X.shadowBlur=15;
+X.beginPath();X.arc(pr.x,pr.y,6,0,TAU);X.fill();
+X.shadowBlur=0;
+X.fillStyle='rgba(255,255,255,0.7)';X.font='10px monospace';
+X.fillText('P'+i,pr.x+10,pr.y-5);
+}
+}
+function drawSurface(){
+if(curvePts.length<4)return;
+var steps=Math.min(20,curvePts.length/4);
+var segSize=200/steps;
+X.globalAlpha=0.15;
+for(var si=0;si<steps-1;si++){
+for(var tj=0;tj<curvePts.length-1;tj+=10){
+var p0=curvePts[Math.min(tj,curvePts.length-1)];
+var p1=curvePts[Math.min(tj+1,curvePts.length-1)];
+var p2=curvePts[Math.min(tj+steps,curvePts.length-1)]||p1;
+var p3=curvePts[Math.min(tj+steps+1,curvePts.length-1)]||p1;
+var pr0=project3D(p0.x+p0.w*si/steps,p0.y,p0.z,p0.w);
+var pr1=project3D(p1.x+p1.w*si/steps,p1.y,p1.z,p1.w);
+var pr2=project3D(p2.x+p2.w*(si+1)/steps,p2.y,p2.z,p2.w);
+var pr3=project3D(p3.x+p3.w*(si+1)/steps,p3.y,p3.z,p3.w);
+var col=getColor(si/steps,0.5);
+X.strokeStyle=col;X.lineWidth=1;
+X.beginPath();X.moveTo(pr0.x,pr0.y);X.lineTo(pr1.x,pr1.y);X.lineTo(pr3.x,pr3.y);X.lineTo(pr2.x,pr2.y);X.closePath();X.stroke();
+}
+}
+X.globalAlpha=1;
+}
+function drawScanLine(){
+var scanY=(H/2)+sin(time*2)*H*0.4;
+var grd=X.createLinearGradient(0,scanY-20,0,scanY+20);
+grd.addColorStop(0,'rgba(0,229,255,0)');
+grd.addColorStop(0.5,'rgba(0,229,255,0.15)');
+grd.addColorStop(1,'rgba(0,229,255,0)');
+X.fillStyle=grd;X.fillRect(0,scanY-20,W,40);
+}
+function drawParticles(){
+for(var i=0;i<20;i++){
+var seed=PRNG()*1000+i;
+var px=((seed*13.7)%W);
+var py=((seed*7.3)%H);
+var life=sin(time*0.5+i)*0.5+0.5;
+X.fillStyle='rgba(0,229,255,'+(life*0.3)+')';
+X.beginPath();X.arc(px,py,1+life,0,TAU);X.fill();
+}
+}
+function drawMorphArrows(){
+if(!morphing||!origConfig.length)return;
+for(var i=0;i<points.length&&i<origConfig.length;i++){
+var p0=origConfig[i],p1=currConfig[i];
+var pr0=project3D(p0.x,p0.y,p0.z,p0.w);
+var pr1=project3D(p1.x,p1.y,p1.z,p1.w);
+var col='rgba(255,64,129,0.5)';
+X.strokeStyle=col;X.lineWidth=1.5;X.setLineDash([4,4]);
+X.beginPath();X.moveTo(pr0.x,pr0.y);X.lineTo(pr1.x,pr1.y);X.stroke();
+X.setLineDash([]);
+var mx=(pr0.x+pr1.x)/2,my=(pr0.y+pr1.y)/2;
+X.fillStyle=col;
+X.beginPath();X.arc(mx,my,3,0,TAU);X.fill();
+}
+}
+function drawHUD(){
+document.getElementById('hudMode').textContent=mode.toUpperCase();
+document.getElementById('hudPoints').textContent=points.length;
+document.getElementById('hudFps').textContent=currentFps;
+}
+function render(){
+drawBackground();
+drawGrid();
+drawParticles();
+switch(mode){
+case'curve':
+drawScanLine();
+drawCurve();
+break;
+case'points':
+drawCurve();
+drawPoints();
+break;
+case'surface':
+drawSurface();
+drawPoints();
+break;
+case'morph':
+drawMorphArrows();
+drawCurve();
+drawPoints();
+break;
+}
+drawHUD();
+}
+function update(dt){
+time+=dt*animSpeed;
+if(autoRotate)angleY+=dt*0.15*animSpeed;
+if(morphing){
+morphT+=dt*0.5*animSpeed;
+if(morphT>=1){
+morphT=1;morphing=false;
+var tmp=origConfig.map(function(p){return{x:p.x,y:p.y,z:p.z,w:p.w}});
+origConfig=currConfig.map(function(p){return{x:p.x,y:p.y,z:p.z,w:p.w}});
+currConfig=tmp;
+}
+}
+}
+var lastTime=0;
+function loop(ts){
+var dt=Math.min((ts-lastTime)/1000,0.1);
+lastTime=ts;
+update(dt);
+render();
+fpsFrames++;
+if(ts-fpsTime>=1000){
+currentFps=fpsFrames;
+fpsFrames=0;fpsTime=ts;
+}
+requestAnimationFrame(loop);
+}
+function triggerMorph(){
+if(points.length<2)return;
+currConfig=origConfig.map(function(p){
+return{
+x:p.x*(0.3+PRNG()*0.4)+(PRNG()-0.5)*0.5,
+y:p.y*(0.3+PRNG()*0.4)+(PRNG()-0.5)*0.5,
+z:p.z*(0.3+PRNG()*0.4)+(PRNG()-0.5)*0.4,
+w:p.w*(0.3+PRNG()*0.4)+(PRNG()-0.5)*0.2
+};
+});
+morphT=0;morphing=true;
+}
+function updateCurveAndPoints(){
+updateCurve();
+}
+function addPoint(x,y){
+var mx=(x-W/2)/zoom/200;
+var my=-(y-H/2)/zoom/200;
+points.push({x:mx*1.5,y:my*1.5,z:(PRNG()-0.5)*0.5,w:(PRNG()-0.5)*0.3});
+updateCurve();
+}
+C.addEventListener('mousedown',function(e){
+var r=C.getBoundingClientRect();
+if(e.button===0){
+dragStart={x:e.clientX-r.left,y:e.clientY-r.top};
+lastTouch=dragStart;
+}
+});
+C.addEventListener('mousemove',function(e){
+if(!dragStart)return;
+var r=C.getBoundingClientRect();
+var dx=e.clientX-r.left-dragStart.x;
+var dy=e.clientY-r.top-dragStart.y;
+angleY+=dx*0.01;
+angleX+=dy*0.01;
+angleX=clamp(angleX,-PI/2,PI/2);
+dragStart={x:e.clientX-r.left,y:e.clientY-r.top};
+});
+C.addEventListener('mouseup',function(e){
+var r=C.getBoundingClientRect();
+var dx=e.clientX-r.left-dragStart.x;
+var dy=e.clientY-r.top-dragStart.y;
+if(abs(dx)<5&&abs(dy)<5){
+var mx=(e.clientX-r.left-W/2)/zoom/200;
+var my=-(e.clientY-r.top-H/2)/zoom/200;
+if(points.length<complexity){
+points.push({x:mx*1.5,y:my*1.5,z:(PRNG()-0.5)*0.5,w:(PRNG()-0.5)*0.3});
+updateCurve();
+}
+}else{
+dragStart=null;
+}
+});
+C.addEventListener('mouseleave',function(){dragStart=null;});
+C.addEventListener('wheel',function(e){
+e.preventDefault();
+zoom*=e.deltaY>0?0.95:1.05;
+zoom=clamp(zoom,0.3,5);
+},{passive:false});
+C.addEventListener('touchstart',function(e){
+e.preventDefault();
+if(e.touches.length===1){
+var t=e.touches[0];
+var r=C.getBoundingClientRect();
+dragStart={x:t.clientX-r.left,y:t.clientY-r.top};
+lastTouch={x:t.clientX-r.left,y:t.clientY-r.top};
+}else if(e.touches.length===2){
+lastTouch=null;
+}
+},{passive:false});
+C.addEventListener('touchmove',function(e){
+e.preventDefault();
+if(e.touches.length===1&&dragStart){
+var t=e.touches[0];
+var r=C.getBoundingClientRect();
+var dx=t.clientX-r.left-dragStart.x;
+var dy=t.clientY-r.top-dragStart.y;
+angleY+=dx*0.01;
+angleX+=dy*0.01;
+angleX=clamp(angleX,-PI/2,PI/2);
+dragStart={x:t.clientX-r.left,y:t.clientY-r.top};
+}
+},{passive:false});
+C.addEventListener('touchend',function(){
+if(dragStart){
+var r=C.getBoundingClientRect();
+if(lastTouch&&abs(dragStart.x-lastTouch.x)<10&&abs(dragStart.y-lastTouch.y)<10){
+if(points.length<complexity){
+points.push({x:(lastTouch.x-W/2)/zoom/200*1.5,y:-(lastTouch.y-H/2)/zoom/200*1.5,z:(PRNG()-0.5)*0.5,w:(PRNG()-0.5)*0.3});
+updateCurve();
+}
+}
+}
+dragStart=null;
+});
+var swipeY=0;
+C.addEventListener('touchstart',function(e){
+if(e.touches.length===1)swipeY=e.touches[0].clientY;
+},{passive:true});
+C.addEventListener('touchmove',function(e){
+if(e.touches.length===1){
+var dy=swipeY-e.touches[0].clientY;
+if(abs(dy)>50){
+if(dy>0)cycleMode(1);
+else cycleMode(-1);
+swipeY=e.touches[0].clientY;
+}
+}
+},{passive:true});
+function cycleMode(dir){
+var modes=['curve','points','surface','morph'];
+var idx=modes.indexOf(mode);
+idx=(idx+dir+modes.length)%modes.length;
+mode=modes[idx];
+updateModeButtons();
+}
+function updateModeButtons(){
+document.querySelectorAll('.mode-btns button').forEach(function(b){
+b.classList.toggle('active',b.getAttribute('data-mode')===mode);
+});
+}
+document.getElementById('toggleBtn').addEventListener('click',function(){
+var p=document.getElementById('panel');
+var b=document.getElementById('toggleBtn');
+p.classList.toggle('collapsed');
+b.classList.toggle('shifted');
+});
+document.querySelectorAll('.mode-btns button').forEach(function(b){
+b.addEventListener('click',function(){
+mode=b.getAttribute('data-mode');
+updateModeButtons();
+});
+});
+document.getElementById('dimSlider').addEventListener('input',function(){
+dimension=parseInt(this.value);
+var labels={2:'2D Projection',3:'3D Projection',4:'4D Projection'};
+document.getElementById('dimVal').textContent=labels[dimension]||'';
+});
+document.getElementById('projSel').addEventListener('change',function(){
+projMode=this.value;
+});
+document.querySelectorAll('.color-scheme button').forEach(function(b){
+b.addEventListener('click',function(){
+document.querySelectorAll('.color-scheme button').forEach(function(bb){bb.classList.remove('active')});
+b.classList.add('active');
+colorScheme=b.getAttribute('data-color');
+});
+});
+document.getElementById('complexSlider').addEventListener('input',function(){
+complexity=parseInt(this.value);
+document.getElementById('complexVal').textContent=complexity+' control points';
+while(points.length>complexity)points.pop();
+if(points.length<complexity){
+for(var i=points.length;i<complexity;i++){
+var a=i/complexity*TAU;
+points.push({x:cos(a)*0.7,y:sin(a)*0.7,z:(PRNG()-0.5)*0.5,w:(PRNG()-0.5)*0.3});
+}
+}
+updateCurve();
+});
+document.getElementById('speedSlider').addEventListener('input',function(){
+animSpeed=parseInt(this.value)/100;
+document.getElementById('speedVal').textContent=Math.round(animSpeed*100)+'%';
+});
+document.getElementById('resetBtn').addEventListener('click',function(){
+initPoints();
+angleX=0.3;angleY=0;zoom=1;
+});
+document.getElementById('exportBtn').addEventListener('click',function(){
+var link=document.createElement('a');
+link.download='hyperbezier-'+Date.now()+'.png';
+link.href=C.toDataURL('image/png');
+link.click();
+});
+initPoints();
+requestAnimationFrame(loop);
+}();
+</script>
+</body>
+</html>
