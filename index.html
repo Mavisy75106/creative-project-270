@@ -161,7 +161,7 @@ curvePts.push({x:x,y:y,z:z,w:w,t:t,i:i});
 }
 function project3D(x,y,z,w){
 var ca=cos(angleX),sa=sin(angleX),cb=cos(angleY),sb=sin(angleY);
-var rx=x*cb+z*sb,ry=y*my=rz=-x*sb+z*cb;
+var rx=x*cb+z*sb,ry=y,rz=-x*sb+z*cb;
 var px=rx,py=ry,pz=rz;
 if(dimension>=4){
 var wa=cos(morphT*TAU*0.1),wb=sin(morphT*TAU*0.1);
